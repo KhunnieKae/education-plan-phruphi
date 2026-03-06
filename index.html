@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>ระบบบริหารแผนงานกองการศึกษา ทต.พรุพี</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #004d40; --bg: #f0f2f5; }
+        body { font-family: 'Sarabun', sans-serif; background-color: var(--bg); margin: 0; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; }
+        .header { text-align: center; background: #00695c; color: white; padding: 25px; border-radius: 20px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        
+        .dashboard { background: white; padding: 20px; border-radius: 20px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .stat-item { padding: 12px; border-radius: 12px; background: #f8fafb; border-left: 6px solid #ccc; }
+        .stat-item b { display: block; font-size: 11px; margin-bottom: 5px; height: 35px; color: #444; line-height: 1.2; }
+        .stat-num { font-size: 18px; font-weight: bold; color: var(--primary); }
+
+        .p1 { border-left-color: #004d40; } .p2 { border-left-color: #3182ce; } .p3 { border-left-color: #805ad5; }
+        .p4 { border-left-color: #d69e2e; } .p5 { border-left-color: #dd6b20; } .p6 { border-left-color: #e53e3e; } .p7 { border-left-color: #718096; }
+
+        .search-area { background: white; padding: 15px 25px; border-radius: 50px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); margin-bottom: 20px; display: flex; align-items: center; border: 2px solid #e0e0e0; }
+        .search-box { width: 100%; border: none; font-size: 16px; outline: none; font-family: 'Sarabun'; }
+        
+        .filter-bar { display: flex; gap: 8px; margin-bottom: 20px; align-items: center; }
+        .project-card { background: white; padding: 25px; margin-bottom: 20px; border-radius: 25px; border-left: 12px solid var(--primary); position: relative; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        .status-badge { position: absolute; top: 25px; right: 25px; padding: 6px 15px; border-radius: 20px; font-size: 13px; font-weight: bold; background: #fff3cd; color: #856404; }
+        .status-done { background: #d4edda; color: #155724; }
+        .plan-tag { display: inline-block; padding: 6px 14px; border-radius: 8px; font-size: 12px; margin-bottom: 12px; font-weight: bold; color: white; }
+        
+        .info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 15px; }
+        .info-box { background: #f8fafb; padding: 12px; border-radius: 12px; border: 1px solid #f0f0f0; }
+        .info-box b { display: block; color: #94a3b8; font-size: 11px; margin-bottom: 4px; }
+        
+        .budget-row { display: flex; justify-content: space-between; font-weight: bold; border-top: 1px dashed #eee; padding-top: 15px; margin-top: 10px; }
+        .action-bar { margin-top: 15px; display: flex; gap: 8px; align-items: center; border-top: 1px solid #f0f0f0; padding-top: 15px; flex-wrap: wrap; }
+        
+        .btn { cursor: pointer; border: none; padding: 10px 15px; border-radius: 10px; font-weight: bold; font-family: 'Sarabun'; transition: 0.2s; font-size: 13px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-save-budget { background: #38a169; color: white; }
+        .btn-edit { background: #ed8936; color: white; }
+        .btn-status { background: #3182ce; color: white; }
+        .btn-delete { background: #e53e3e; color: white; margin-left: auto; }
+
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); backdrop-filter: blur(5px); }
+        .modal-content { background: white; margin: 2% auto; padding: 30px; border-radius: 25px; width: 85%; max-width: 800px; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 13px; font-weight: bold; margin-bottom: 5px; }
+        .form-group input, .form-group select { padding: 12px; border: 1px solid #ddd; border-radius: 10px; font-family: 'Sarabun'; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1 style="margin:0">📂 ระบบบริหารแผนงานกองการศึกษา ทต.พรุพี</h1>
+    </div>
+
+    <div id="dashboard" class="dashboard"></div>
+
+    <div class="search-area">
+        <input type="text" id="searchInput" class="search-box" placeholder="🔍 ค้นหา: ชื่อโครงการ, แผนงาน (ศพด./ทต.), ยุทธศาสตร์, พ.ศ. ...">
+    </div>
+
+    <div class="filter-bar">
+        <button class="btn btn-primary" onclick="filterStatus('ทั้งหมด')">ทั้งหมด</button>
+        <button class="btn" style="background:white; border:1px solid #ddd;" onclick="filterStatus('ยังไม่ได้เริ่ม')">🚩 ยังไม่เริ่ม</button>
+        <button class="btn" style="background:white; border:1px solid #ddd;" onclick="filterStatus('สำเร็จ')">✅ สำเร็จ</button>
+        <button class="btn btn-primary" style="margin-left:auto; background:#1a4d40;" onclick="openModal()">➕ เพิ่มโครงการใหม่</button>
+    </div>
+
+    <div id="projectList">กำลังโหลดข้อมูล...</div>
+</div>
+
+<div id="projectModal" class="modal">
+    <div class="modal-content">
+        <h2 id="modalTitle" style="margin-top:0; color:var(--primary)">📝 ข้อมูลโครงการ</h2>
+        <input type="hidden" id="edit_id">
+        <div class="form-grid">
+            <div class="form-group" style="grid-column: span 2;"><label>ชื่อโครงการ</label><input type="text" id="f_name"></div>
+            <div class="form-group">
+                <label>แผนงานหลัก</label>
+                <select id="f_plan_idx">
+                    <option value="1">1. แผนพัฒนาการศึกษา 5 ปี (ทต.พรุพี)</option>
+                    <option value="2">2. แผนพัฒนาการศึกษา 5 ปี (ศพด.)</option>
+                    <option value="3">3. แผนพัฒนาการศึกษา 5 ปี (รร.อนุบาล)</option>
+                    <option value="4">4. แผนปฏิบัติการประจำปีงบประมาณ (ศพด.)</option>
+                    <option value="5">5. แผนปฏิบัติการประจำปีงบประมาณ (รร.อนุบาล)</option>
+                    <option value="6">6. แผนปฏิบัติการประจำปีการศึกษา (รร.อนุบาล)</option>
+                    <option value="7">7. แผนปฏิบัติการประจำปีการศึกษา (ศพด.)</option>
+                </select>
+            </div>
+            <div class="form-group"><label>ปี พ.ศ. (เช่น 2571)</label><input type="text" id="f_year"></div>
+            <div class="form-group"><label>ยุทธศาสตร์</label><input type="text" id="f_strat"></div>
+            <div class="form-group"><label>กลยุทธ์</label><input type="text" id="f_tactic"></div>
+            <div class="form-group"><label>งบประมาณตั้งต้น</label><input type="number" id="f_budget"></div>
+            <div class="form-group"><label>ช่วงเวลาดำเนินการ</label><input type="text" id="f_time"></div>
+            <div class="form-group" style="grid-column: span 2;"><label>ผู้รับผิดชอบ</label><input type="text" id="f_owner"></div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:20px;">
+            <button class="btn btn-primary" style="flex:1" onclick="saveProject()">💾 บันทึกข้อมูล</button>
+            <button class="btn" style="background:#999; color:white;" onclick="closeModal()">ยกเลิก</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SUPABASE_URL = 'https://mzmaaluskhtnigljtsni.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_6xC_yyzFbHzDTaECz_8MUQ_kD91Pq3R'; 
+    const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    
+    const planConfig = {
+        "1": { name: "1. แผนพัฒนาการศึกษา 5 ปี (ทต.พรุพี)", color: "#004d40" },
+        "2": { name: "2. แผนพัฒนาการศึกษา 5 ปี (ศพด.)", color: "#3182ce" },
+        "3": { name: "3. แผนพัฒนาการศึกษา 5 ปี (รร.อนุบาล)", color: "#805ad5" },
+        "4": { name: "4. แผนปฏิบัติการประจำปีงบประมาณ (ศพด.)", color: "#d69e2e" },
+        "5": { name: "5. แผนปฏิบัติการประจำปีงบประมาณ (รร.อนุบาล)", color: "#dd6b20" },
+        "6": { name: "6. แผนปฏิบัติการประจำปีการศึกษา (รร.อนุบาล)", color: "#e53e3e" },
+        "7": { name: "7. แผนปฏิบัติการประจำปีการศึกษา (ศพด.)", color: "#718096" }
+    };
+
+    let allData = [];
+    let currentFilter = 'ทั้งหมด';
+
+    async function loadData() {
+        const { data } = await _supabase.from('projects').select('*').order('id', { ascending: false });
+        allData = data || [];
+        updateDashboard();
+        applyFilters();
+    }
+
+    function updateDashboard() {
+        const dashDiv = document.getElementById('dashboard');
+        let html = '<div style="grid-column: 1 / -1; font-weight: bold; color: var(--primary); border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 5px;">📊 สรุปความคืบหน้า (สำเร็จ / ทั้งหมด)</div>';
+        Object.keys(planConfig).forEach(idx => {
+            const config = planConfig[idx];
+            const inPlan = allData.filter(p => (p['ล็อกแผนจาก 7 แผน'] || '').trim().startsWith(idx + "."));
+            const done = inPlan.filter(p => (p['สถานะ'] || p['status']) === 'สำเร็จ').length;
+            html += `<div class="stat-item p${idx}"><b>${config.name}</b><div class="stat-num">${done} / ${inPlan.length}</div></div>`;
+        });
+        dashDiv.innerHTML = html;
+    }
+
+    function openModal(editId = null) {
+        document.getElementById('edit_id').value = editId || '';
+        if(editId) {
+            const p = allData.find(x => x.id == editId);
+            document.getElementById('f_name').value = p['ชื่อโครงการ'];
+            document.getElementById('f_strat').value = p['ยุทธศาสตร์'];
+            document.getElementById('f_tactic').value = p['กลยุทธ์'];
+            document.getElementById('f_budget').value = p['งบประมาณตั้งต้น'];
+            document.getElementById('f_time').value = p['ช่วงเวลาดำเนินการ'];
+            document.getElementById('f_owner').value = p['ผู้รับผิดชอบ'];
+            const pText = p['ล็อกแผนจาก 7 แผน'] || "";
+            document.getElementById('f_plan_idx').value = pText[0] || "1";
+            const yMatch = pText.match(/\[พ.ศ.(.*?)\]/);
+            document.getElementById('f_year').value = yMatch ? yMatch[1] : "";
+        } else {
+            ['f_name','f_year','f_strat','f_tactic','f_time','f_owner'].forEach(i => document.getElementById(i).value = '');
+            document.getElementById('f_budget').value = 0;
+        }
+        document.getElementById('projectModal').style.display = 'block';
+    }
+
+    function closeModal() { document.getElementById('projectModal').style.display = 'none'; }
+
+    async function saveProject() {
+        const id = document.getElementById('edit_id').value;
+        const planStr = planConfig[document.getElementById('f_plan_idx').value].name + " [พ.ศ." + document.getElementById('f_year').value + "]";
+        const payload = {
+            'ชื่อโครงการ': document.getElementById('f_name').value, 'ล็อกแผนจาก 7 แผน': planStr,
+            'ยุทธศาสตร์': document.getElementById('f_strat').value, 'กลยุทธ์': document.getElementById('f_tactic').value,
+            'งบประมาณตั้งต้น': document.getElementById('f_budget').value, 'ช่วงเวลาดำเนินการ': document.getElementById('f_time').value,
+            'ผู้รับผิดชอบ': document.getElementById('f_owner').value
+        };
+        if(id) await _supabase.from('projects').update(payload).eq('id', id);
+        else { payload['สถานะ'] = 'ยังไม่ได้เริ่ม'; payload['งบที่ใช้ไป'] = 0; await _supabase.from('projects').insert([payload]); }
+        closeModal(); loadData();
+    }
+
+    async function updateBudget(id, val) { await _supabase.from('projects').update({ 'งบที่ใช้ไป': val }).eq('id', id); loadData(); }
+    async function toggleStatus(id, current) {
+        const next = current === 'สำเร็จ' ? 'ยังไม่ได้เริ่ม' : 'สำเร็จ';
+        await _supabase.from('projects').update({ 'สถานะ': next }).eq('id', id);
+        loadData();
+    }
+    async function deleteProject(id) { if(confirm('ลบโครงการ?')) { await _supabase.from('projects').delete().eq('id', id); loadData(); } }
+
+    function applyFilters() {
+        const s = document.getElementById('searchInput').value.toLowerCase();
+        const f = allData.filter(p => 
+            (p['ชื่อโครงการ']||'').toLowerCase().includes(s) || 
+            (p['ยุทธศาสตร์']||'').toLowerCase().includes(s) || 
+            (p['ล็อกแผนจาก 7 แผน']||'').toLowerCase().includes(s) || // เพิ่มการค้นหาจากชื่อแผน
+            (p['ผู้รับผิดชอบ']||'').toLowerCase().includes(s)
+        );
+        render(f.filter(p => currentFilter === 'ทั้งหมด' || (p['สถานะ']||p['status']) === currentFilter));
+    }
+
+    function render(items) {
+        const list = document.getElementById('projectList');
+        list.innerHTML = items.length ? '' : '<p style="text-align:center; padding:50px;">ไม่พบข้อมูล...</p>';
+        items.forEach(p => {
+            const status = p['สถานะ'] || p['status'] || 'ยังไม่ได้เริ่ม';
+            const planIdx = (p['ล็อกแผนจาก 7 แผน'] || "1").trim()[0];
+            const config = planConfig[planIdx] || planConfig["1"];
+            list.innerHTML += `
+                <div class="project-card" style="border-left-color:${config.color}">
+                    <span class="status-badge ${status==='สำเร็จ'?'status-done':''}">${status}</span>
+                    <div class="plan-tag" style="background:${config.color}">📁 ${p['ล็อกแผนจาก 7 แผน']}</div>
+                    <div style="font-size:1.5em; font-weight:bold; margin-bottom:18px;">${p['ชื่อโครงการ']}</div>
+                    <div class="info-grid">
+                        <div class="info-box"><b>🎯 ยุทธศาสตร์</b><span>${p['ยุทธศาสตร์'] || '-'}</span></div>
+                        <div class="info-box"><b>🛠️ กลยุทธ์</b><span>${p['กลยุทธ์'] || '-'}</span></div>
+                        <div class="info-box"><b>📅 ช่วงเวลา</b><span>${p['ช่วงเวลาดำเนินการ'] || '-'}</span></div>
+                        <div class="info-box"><b>👤 ผู้รับผิดชอบ</b><span>${p['ผู้รับผิดชอบ'] || '-'}</span></div>
+                    </div>
+                    <div class="budget-row">
+                        <span>💰 งบตั้งต้น: ${Number(p['งบประมาณตั้งต้น']).toLocaleString()}</span>
+                        <span>💸 ใช้จริง: <span style="color:#e53e3e">${Number(p['งบที่ใช้ไป'] || 0).toLocaleString()}</span></span>
+                    </div>
+                    <div class="action-bar">
+                        <input type="number" id="up-${p.id}" value="${p['งบที่ใช้ไป'] || 0}" style="width:100px; padding:8px; border-radius:8px; border:1px solid #ddd;">
+                        <button class="btn btn-save-budget" onclick="updateBudget(${p.id}, document.getElementById('up-${p.id}').value)">บันทึกงบ</button>
+                        <button class="btn btn-status" onclick="toggleStatus(${p.id}, '${status}')">${status==='สำเร็จ'?'🔄 แก้ไขสถานะ':'✅ สำเร็จ'}</button>
+                        <button class="btn btn-edit" onclick="openModal(${p.id})">📝 แก้ไข</button>
+                        <button class="btn btn-delete" onclick="deleteProject(${p.id})">🗑️</button>
+                    </div>
+                </div>`;
+        });
+    }
+    document.getElementById('searchInput').addEventListener('input', applyFilters);
+    function filterStatus(s) { currentFilter = s; applyFilters(); }
+    loadData();
+</script>
+</body>
+</html>
